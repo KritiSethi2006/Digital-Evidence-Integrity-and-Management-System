@@ -300,9 +300,11 @@ function allowedCasesQuery(user) {
   else rows = db.prepare("SELECT * FROM cases ORDER BY updated_at DESC").all();
   return rows.map((item) => {
     const count = Number(db.prepare("SELECT COUNT(*) AS count FROM evidence WHERE case_id=?").get(item.id).count);
-    return { id: item.id, title: item.title, station: item.station, priority: item.priority, state: item.state,
+    return {
+      id: item.id, title: item.title, station: item.station, priority: item.priority, state: item.state,
       updated: item.updated_at, hearing: item.next_hearing, next_hearing: item.next_hearing, court: item.court_room,
-      court_room: item.court_room, evidence: count, evidenceCount: count };
+      court_room: item.court_room, evidence: count, evidenceCount: count
+    };
   });
 }
 
@@ -318,10 +320,12 @@ function auditDTO(row) {
   let details = {};
   try { details = JSON.parse(row.details); } catch { /* Keep an empty detail object for malformed legacy rows. */ }
   const actor = db.prepare("SELECT name FROM users WHERE employee_id=?").get(row.actor_id)?.name || row.actor_id;
-  return { id: row.id, action: row.action, actorId: row.actor_id, actorRole: row.actor_role, actor: `${row.actor_id} · ${actor}`,
+  return {
+    id: row.id, action: row.action, actorId: row.actor_id, actorRole: row.actor_role, actor: `${row.actor_id} · ${actor}`,
     evidenceId: row.evidence_id, caseId: row.case_id, item: [row.evidence_id, row.case_id].filter(Boolean).join(" · "),
     details, time: new Date(row.created_at).toLocaleString("en-IN"), createdAt: row.created_at,
-    previousHash: row.previous_hash, eventHash: row.event_hash, kind: row.action.toLowerCase().includes("integrity") ? "alert" : "" };
+    previousHash: row.previous_hash, eventHash: row.event_hash, kind: row.action.toLowerCase().includes("integrity") ? "alert" : ""
+  };
 }
 
 function verifyAuditChain() {
@@ -426,9 +430,11 @@ async function handleUpload(req, res, user) {
   const savedCase = db.prepare("SELECT * FROM cases WHERE id=?").get(caseId);
   sendJSON(res, 201, {
     evidence: evidenceDTO(db.prepare("SELECT * FROM evidence WHERE id=?").get(id)),
-    case: { id: savedCase.id, title: savedCase.title, station: savedCase.station, priority: savedCase.priority,
+    case: {
+      id: savedCase.id, title: savedCase.title, station: savedCase.station, priority: savedCase.priority,
       state: savedCase.state, updated: savedCase.updated_at, hearing: savedCase.next_hearing, court: savedCase.court_room,
-      evidence: Number(db.prepare("SELECT COUNT(*) AS count FROM evidence WHERE case_id=?").get(caseId).count) },
+      evidence: Number(db.prepare("SELECT COUNT(*) AS count FROM evidence WHERE case_id=?").get(caseId).count)
+    },
     createdCase: isNewCase
   });
 }
@@ -453,11 +459,15 @@ async function handleReceive(req, res, user, id) {
     fsl_final_hash: "",
     examiner_id: user.employee_id
   });
-  addAudit({ evidenceId: id, caseId: row.case_id, actorId: user.employee_id, actorRole: user.role,
+  addAudit({
+    evidenceId: id, caseId: row.case_id, actorId: user.employee_id, actorRole: user.role,
     action: matches ? "FSL intake accepted; SHA-256 matched and examination started" : "Integrity mismatch at FSL intake",
-    details: { expectedHash: row.sha256, receivedHash, matches } });
-  sendJSON(res, 200, { evidence: evidenceDTO(db.prepare("SELECT * FROM evidence WHERE id=?").get(id)), hashMatches: matches,
-    message: matches ? "Intake accepted. SHA-256 matches the Police registration; examination has started." : "Hash mismatch detected. Integrity alert recorded." });
+    details: { expectedHash: row.sha256, receivedHash, matches }
+  });
+  sendJSON(res, 200, {
+    evidence: evidenceDTO(db.prepare("SELECT * FROM evidence WHERE id=?").get(id)), hashMatches: matches,
+    message: matches ? "Intake accepted. SHA-256 matches the Police registration; examination has started." : "Hash mismatch detected. Integrity alert recorded."
+  });
 }
 
 async function handleFinalVerification(req, res, user, id) {
@@ -476,11 +486,15 @@ async function handleFinalVerification(req, res, user, id) {
   const matches = finalHash === row.sha256;
   updateEvidenceStatus(id, matches ? "Verified" : "Integrity alert", { fsl_final_hash: finalHash, examiner_id: user.employee_id });
   if (matches) db.prepare("UPDATE cases SET state='FSL approved',updated_at=? WHERE id=?").run(new Date().toLocaleString("en-IN"), row.case_id);
-  addAudit({ evidenceId: id, caseId: row.case_id, actorId: user.employee_id, actorRole: user.role,
+  addAudit({
+    evidenceId: id, caseId: row.case_id, actorId: user.employee_id, actorRole: user.role,
     action: matches ? "FSL approved after final SHA-256 verification" : "Integrity mismatch after examination",
-    details: { expectedHash: row.sha256, finalHash, matches, report: row.fsl_report } });
-  sendJSON(res, 200, { evidence: evidenceDTO(db.prepare("SELECT * FROM evidence WHERE id=?").get(id)), hashMatches: matches,
-    message: matches ? "Final hash matches the Police registration. FSL approved." : "Final hash mismatch detected. Integrity alert recorded." });
+    details: { expectedHash: row.sha256, finalHash, matches, report: row.fsl_report }
+  });
+  sendJSON(res, 200, {
+    evidence: evidenceDTO(db.prepare("SELECT * FROM evidence WHERE id=?").get(id)), hashMatches: matches,
+    message: matches ? "Final hash matches the Police registration. FSL approved." : "Final hash mismatch detected. Integrity alert recorded."
+  });
 }
 
 async function handleEvidenceAction(req, res, user, id) {
@@ -547,7 +561,7 @@ async function handleAPI(req, res, url) {
     requireOrigin(req); requireRole(user, ["Admin"]);
     const body = await readJSON(req);
     const name = String(body.name || "").trim(); const type = String(body.type || "").trim();
-    if (name.length < 3 || name.length > 100 || !["Police unit","FSL unit","Judicial unit","Administration"].includes(type)) return sendError(res, 400, "Enter a department name and a valid unit type.");
+    if (name.length < 3 || name.length > 100 || !["Police unit", "FSL unit", "Judicial unit", "Administration"].includes(type)) return sendError(res, 400, "Enter a department name and a valid unit type.");
     try { db.prepare("INSERT INTO departments (name,type,members,cases_count,status) VALUES (?,?,0,0,'Connected')").run(name, type); }
     catch { return sendError(res, 409, "That department already exists."); }
     addAudit({ actorId: user.employee_id, actorRole: user.role, action: "Department added", details: { name, type } });
@@ -562,7 +576,7 @@ async function handleAPI(req, res, url) {
     const body = await readJSON(req);
     const id = String(body.employeeId || "").trim().toUpperCase();
     const name = String(body.name || "").trim(); const role = String(body.role || ""); const unit = String(body.unit || "").trim();
-    if (!/^[A-Z0-9-]{3,32}$/.test(id) || name.length < 2 || name.length > 100 || !["Police","FSL","Court","Admin"].includes(role) || unit.length < 2 || unit.length > 120) return sendError(res, 400, "Enter a valid employee ID, name, role and unit.");
+    if (!/^[A-Z0-9-]{3,32}$/.test(id) || name.length < 2 || name.length > 100 || !["Police", "FSL", "Court", "Admin"].includes(role) || unit.length < 2 || unit.length > 120) return sendError(res, 400, "Enter a valid employee ID, name, role and unit.");
     const unitExists = db.prepare("SELECT 1 FROM departments WHERE name=?").get(unit);
     if (!unitExists && !(role === "Admin" && unit === "System Administration")) return sendError(res, 400, "Select a registered department for this user.");
     if (db.prepare("SELECT 1 FROM users WHERE employee_id=?").get(id)) return sendError(res, 409, "That employee ID already exists.");
@@ -579,7 +593,7 @@ async function handleAPI(req, res, url) {
     requireOrigin(req); requireRole(user, ["Admin"]);
     const id = userMatch[1].toUpperCase(); const body = await readJSON(req); const row = db.prepare("SELECT * FROM users WHERE employee_id=?").get(id);
     if (!row) return sendError(res, 404, "User account was not found.");
-    if (!['Active','Inactive'].includes(body.status)) return sendError(res, 400, "Status must be Active or Inactive.");
+    if (!['Active', 'Inactive'].includes(body.status)) return sendError(res, 400, "Status must be Active or Inactive.");
     if (id === user.employee_id && body.status === "Inactive") return sendError(res, 409, "You cannot disable your own current administrator account.");
     if (row.role === "Admin" && body.status === "Inactive" && Number(db.prepare("SELECT COUNT(*) AS count FROM users WHERE role='Admin' AND status='Active'").get().count) <= 1) return sendError(res, 409, "At least one active administrator must remain.");
     db.prepare("UPDATE users SET status=? WHERE employee_id=?").run(body.status, id);

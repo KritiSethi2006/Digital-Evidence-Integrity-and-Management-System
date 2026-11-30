@@ -169,11 +169,31 @@ async function recordAction(id, action) {
     modalRoot.innerHTML = `<div class="modal-backdrop" data-close-modal><section class="modal" role="dialog" aria-modal="true"><div class="modal-head"><div><h2>Final examination verification</h2><p>${esc(item.id)} · ${esc(item.name)}</p></div><button class="modal-close" data-close-modal type="button">×</button></div><form class="modal-form" id="final-verification-form"><input type="hidden" name="id" value="${esc(item.id)}"><label class="form-field">Upload the examined evidence again<input name="receivedFile" type="file" required></label><p class="form-help">FSL approval is recorded only if this SHA-256 matches the original Police-registered hash.</p><p class="upload-feedback" id="upload-feedback" role="status" aria-live="polite"></p><div class="modal-actions"><button class="secondary-btn" data-close-modal type="button">Cancel</button><button class="primary-btn" type="submit">Verify final hash</button></div></form></section></div>`;
     bindFslUploadForm("final-verification-form");
   } else if (action === "verify" && item.status === "In examination") {
-    const report = window.prompt("Enter a short examination summary to attach to the custody record (at least 8 characters):");
-    if (!report) return;
-    const response = await fetch(`/api/evidence/${encodeURIComponent(id)}/actions`, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ action: "complete-examination", report }) });
-    const result = await response.json(); if (!response.ok) { notify(result.error || "Could not complete examination."); return; }
-    closeModal(); await loadFslWorkspace(); openCaseDetails(item.caseId); notify("Examination completed. Upload the evidence again in Details for final hash verification."); return;
+    modalRoot.innerHTML = `<div class="modal-backdrop" data-close-modal><section class="modal" role="dialog" aria-modal="true" aria-labelledby="examination-title"><div class="modal-head"><div><h2 id="examination-title">Complete examination</h2><p>${esc(item.id)} · ${esc(item.name)}</p></div><button class="modal-close" data-close-modal type="button" aria-label="Close">×</button></div><form class="modal-form" id="examination-form"><label class="form-field">Examination summary<textarea name="report" rows="5" minlength="8" maxlength="3000" required placeholder="Record the examination findings (8–3000 characters)"></textarea></label><p class="form-help">This summary is added to the custody record. Final approval still requires uploading the examined evidence for hash verification.</p><p class="upload-feedback" id="examination-feedback" role="status" aria-live="polite"></p><div class="modal-actions"><button class="secondary-btn" data-close-modal type="button">Cancel</button><button class="primary-btn" type="submit">Save examination summary</button></div></form></section></div>`;
+    const form = modalRoot.querySelector("#examination-form");
+    const submitButton = form.querySelector('button[type="submit"]');
+    const feedback = form.querySelector("#examination-feedback");
+    form.addEventListener("submit", async (event) => {
+      event.preventDefault();
+      if (!form.reportValidity() || submitButton.disabled) return;
+      submitButton.disabled = true;
+      feedback.className = "upload-feedback is-pending";
+      feedback.textContent = "Saving examination summary…";
+      try {
+        const report = new FormData(form).get("report").trim();
+        const response = await fetch(`/api/evidence/${encodeURIComponent(id)}/actions`, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ action: "complete-examination", report }) });
+        const result = await response.json();
+        if (!response.ok) throw new Error(result.error || "Could not complete examination.");
+        closeModal(); await loadFslWorkspace(); openCaseDetails(item.caseId);
+        notify("Examination completed. Upload the evidence again in Details for final hash verification.");
+      } catch (error) {
+        feedback.className = "upload-feedback is-error";
+        feedback.textContent = error.message || "Could not complete examination.";
+        submitButton.disabled = false;
+      }
+    });
+    form.querySelector("textarea").focus();
+    return;
   } else if (action === "approve-receipt" && item.status === "Awaiting FSL approval") {
     await approveFslEvidence(id); return;
   } else return;

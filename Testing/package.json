@@ -1,0 +1,13 @@
+{
+  "name": "forensichain-testing",
+  "version": "1.0.0",
+  "private": true,
+  "description": "Isolated Playwright tests for Digital Evidence Integrity Management System",
+  "scripts": {
+    "test:e2e": "playwright test",
+    "test:report": "playwright show-report"
+  },
+  "devDependencies": {
+    "@playwright/test": "^1.65.0"
+  }
+}
